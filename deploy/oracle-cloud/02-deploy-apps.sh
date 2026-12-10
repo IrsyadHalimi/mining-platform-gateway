@@ -51,7 +51,7 @@ install_systemd_unit() {
   cat > "/etc/systemd/system/${svc_name}.service" <<EOF
 [Unit]
 Description=Mining Platform — ${svc_name}
-After=network.target postgresql.service
+After=network.target postgresql.service redis-server.service
 
 [Service]
 Type=simple
@@ -83,6 +83,7 @@ JWT_AUDIENCE=mining-operations-platform
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
 KEYS_DIR=keys
+REDIS_URL=redis://127.0.0.1:6379/0
 CORS_ORIGINS=${PUBLIC_URL}
 EOF
 chown ubuntu:ubuntu "${IDP_DIR}/.env"
@@ -116,6 +117,7 @@ SVC_CAMP_URL=http://127.0.0.1:8004
 SVC_RECRUITMENT_URL=http://127.0.0.1:8005
 SVC_FTW_URL=http://127.0.0.1:8006
 SVC_PERMIT_URL=http://127.0.0.1:8007
+REDIS_URL=redis://127.0.0.1:6379/0
 PROXY_TIMEOUT_SECONDS=90.0
 EOF
 chown ubuntu:ubuntu "${GW_ROOT}/gateway/.env"
@@ -162,6 +164,7 @@ UPLOAD_DIR=uploads
 OIDC_JWKS_URL=http://127.0.0.1:8008/.well-known/jwks.json
 OIDC_ISSUER=http://127.0.0.1:8008
 OIDC_AUDIENCE=mining-operations-platform
+REDIS_URL=redis://127.0.0.1:6379/0
 EOF
   chown ubuntu:ubuntu "${BE_DIR}/.env"
   chmod 600 "${BE_DIR}/.env"

@@ -38,7 +38,35 @@ def cmd_start(args):
     )
     pids = []
 
-    print("=== Starting Mining Operations Platform (OIDC RS256 Identity + BFF Gateway) ===")
+    print("=== Starting Mining Operations Platform (Redis Pub/Sub + OIDC RS256 + BFF Gateway) ===")
+
+    # 0. Start Redis Pub/Sub Broker on 127.0.0.1:6379 if no Redis server is already running
+    import socket
+    import time
+
+    def _port_open(port: int) -> bool:
+        s = socket.socket()
+        s.settimeout(0.4)
+        try:
+            s.connect(("127.0.0.1", port))
+            return True
+        except Exception:
+            return False
+        finally:
+            s.close()
+
+    if _port_open(6379):
+        print("  [REUSED]  redis-6379 (external Redis server already listening on 127.0.0.1:6379)")
+    else:
+        gw_python = GW_ROOT / "gateway" / ".venv" / "Scripts" / "python.exe"
+        pids.append(
+            _spawn(
+                "redis-6379",
+                [str(gw_python), "-m", "gateway.redis_dev_broker"],
+                GW_ROOT,
+            )
+        )
+        time.sleep(0.5)
 
     # 1. Start Centralized OIDC Identity Provider (Port 8008)
     idp_dir = GW_ROOT / "identity"
@@ -121,9 +149,10 @@ def cmd_status(_args):
         with urllib.request.urlopen("http://127.0.0.1:8000/gateway/health", timeout=5) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         idp = data.get("identity_provider") or {}
+        rdb = data.get("redis_event_bus") or {}
         print(
-            f"Gateway: {data['gateway']} | Auth: {data.get('auth_standard')} | "
-            f"Identity (RS256 :8008): {idp.get('status')} ({idp.get('latency_ms')}ms) | "
+            f"Gateway: {data['gateway']} | Identity (:8008): {idp.get('status')} ({idp.get('latency_ms')}ms) | "
+            f"Redis Pub/Sub (:6379): {rdb.get('status')} ({rdb.get('events_logged', 0)} events) | "
             f"Apps Online: {data['up_count']}/{data['total_services']}"
         )
         print(f"{'SLUG':<12} {'BRAND':<12} {'BE':<6} {'FE':<6} {'STATUS':<8} {'LATENCY'}")

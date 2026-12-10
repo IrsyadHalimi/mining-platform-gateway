@@ -1,10 +1,12 @@
 import asyncio
+import json
 import time
 import uuid
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, Response
+import redis.asyncio as aioredis
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -309,8 +311,31 @@ async def aggregated_health(request: Request):
         except Exception:
             return {"status": "DOWN", "latency_ms": round((time.perf_counter() - t0) * 1000, 1), "url": settings.identity_url}
 
-    idp_status, results = await asyncio.gather(
+    async def _probe_redis():
+        t0 = time.perf_counter()
+        r = aioredis.from_url(settings.redis_url, decode_responses=True, socket_connect_timeout=1.5, socket_timeout=1.5)
+        try:
+            pong = await r.ping()
+            hist_len = await r.llen(settings.event_history_key)
+            return {
+                "status": "UP" if pong else "DEGRADED",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                "url": settings.redis_url,
+                "events_logged": hist_len,
+            }
+        except Exception:
+            return {
+                "status": "DOWN",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                "url": settings.redis_url,
+                "events_logged": 0,
+            }
+        finally:
+            await r.aclose()
+
+    idp_status, redis_status, results = await asyncio.gather(
         _probe_idp(),
+        _probe_redis(),
         asyncio.gather(*[_probe_service(client, s) for s in services]),
     )
     up_count = sum(1 for r in results if r["status"] == "UP")
@@ -318,11 +343,72 @@ async def aggregated_health(request: Request):
         "gateway": "UP",
         "auth_standard": "OIDC RS256 JWKS + BFF HttpOnly Cookie",
         "identity_provider": idp_status,
+        "redis_event_bus": redis_status,
         "total_services": len(results),
         "up_count": up_count,
         "down_count": len(results) - up_count,
         "services": results,
     }
+
+
+EVENT_CATALOG = [
+    {
+        "channel": "mining:events:recruitment.candidate.hired",
+        "publisher": "TalentFlow (recruitment-app)",
+        "subscribers": ["Identity Provider (auto SSO user)", "CampFlow (auto NEW_HIRE Mess Booking)", "MinePass (auto Induction Mine Permit)"],
+    },
+    {
+        "channel": "mining:events:leave.request.approved",
+        "publisher": "RosterFlow (leave-app)",
+        "subscribers": ["CampFlow (auto CHECKED_OUT active mess room & cancel overlapping meals)"],
+    },
+    {
+        "channel": "mining:events:leave.return.confirmed",
+        "publisher": "RosterFlow (leave-app)",
+        "subscribers": ["CampFlow (auto ROSTER_ON Mess Booking for returning employee)"],
+    },
+    {
+        "channel": "mining:events:ftw.status.updated",
+        "publisher": "SafeFit (fit-to-work-app)",
+        "subscribers": ["MinePass (auto SUSPEND SIMPER/KIMPER if UNFIT; auto RESTORE when CLEARED/FIT)"],
+    },
+    {
+        "channel": "mining:events:hazard.critical.reported",
+        "publisher": "HazardFlow (hazard-report-app)",
+        "subscribers": ["Gateway & Unified Portal (live HSE safety alert feed)"],
+    },
+]
+
+
+@app.get("/gateway/events")
+async def get_recent_events(limit: int = Query(default=25, ge=1, le=100)):
+    r = aioredis.from_url(settings.redis_url, decode_responses=True, socket_connect_timeout=1.5, socket_timeout=1.5)
+    try:
+        raw_items = await r.lrange(settings.event_history_key, 0, limit - 1)
+        items = []
+        for raw in raw_items:
+            try:
+                items.append(json.loads(raw))
+            except Exception:
+                continue
+        return {
+            "redis_status": "UP",
+            "redis_url": settings.redis_url,
+            "total_returned": len(items),
+            "channels": EVENT_CATALOG,
+            "items": items,
+        }
+    except Exception as exc:
+        return {
+            "redis_status": "DOWN",
+            "redis_url": settings.redis_url,
+            "error": str(exc),
+            "total_returned": 0,
+            "channels": EVENT_CATALOG,
+            "items": [],
+        }
+    finally:
+        await r.aclose()
 
 
 # ─── REVERSE PROXY WITH BFF COOKIE -> RS256 BEARER INJECTION ──────────────────

@@ -46,6 +46,8 @@ class GatewaySettings(BaseSettings):
     svc_recruitment_url: str = "http://127.0.0.1:8005"
     svc_ftw_url: str = "http://127.0.0.1:8006"
     svc_permit_url: str = "http://127.0.0.1:8007"
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    event_history_key: str = "mining:events:history"
     proxy_timeout_seconds: float = 60.0
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")

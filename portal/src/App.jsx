@@ -58,11 +58,13 @@ export default function App() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
 
-  // Gateway health state
+  // Gateway health & Redis Event Bus state
   const [health, setHealth] = useState(null);
   const [loadingHealth, setLoadingHealth] = useState(false);
   const [healthError, setHealthError] = useState('');
   const [lastChecked, setLastChecked] = useState('');
+  const [eventData, setEventData] = useState({ redis_status: 'UNKNOWN', channels: [], items: [] });
+  const [loadingEvents, setLoadingEvents] = useState(false);
 
   // Centralized Identity Directory (Admin)
   const [dirUsers, setDirUsers] = useState([]);
@@ -139,6 +141,18 @@ export default function App() {
     }
   }, [isAdmin]);
 
+  const loadEvents = useCallback(async () => {
+    setLoadingEvents(true);
+    try {
+      const res = await fetch(`${GATEWAY_URL}/gateway/events?limit=30`, { credentials: 'include' });
+      if (res.ok) setEventData(await res.json());
+    } catch {
+      // Ignore if offline
+    } finally {
+      setLoadingEvents(false);
+    }
+  }, []);
+
   useEffect(() => {
     checkSession();
     loadHealth();
@@ -148,7 +162,10 @@ export default function App() {
     if (user && tab === 'directory' && isAdmin) {
       loadDirectory();
     }
-  }, [user, tab, isAdmin, loadDirectory]);
+    if (user && tab === 'events') {
+      loadEvents();
+    }
+  }, [user, tab, isAdmin, loadDirectory, loadEvents]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -384,6 +401,16 @@ export default function App() {
               <Server className="w-4 h-4" />
               Applications &amp; Health ({health?.up_count ?? 0}/{health?.total_services ?? 7})
             </button>
+            <button
+              type="button"
+              onClick={() => setTab('events')}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-[13px] font-bold cursor-pointer ${
+                tab === 'events' ? 'bg-brand text-surface shadow-xs' : 'bg-surface text-ink shadow-xs'
+              }`}
+            >
+              <Activity className="w-4 h-4" />
+              Redis Event Bus ({health?.redis_event_bus?.events_logged ?? eventData.items.length})
+            </button>
             {isAdmin && (
               <button
                 type="button"
@@ -398,7 +425,17 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {health?.redis_event_bus && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold ${
+                  health.redis_event_bus.status === 'UP' ? 'bg-sky-tint text-brand' : 'bg-danger-soft text-danger'
+                }`}
+              >
+                <Activity className="w-3.5 h-3.5" />
+                Redis Pub/Sub: {health.redis_event_bus.status}
+              </span>
+            )}
             {idp && (
               <span
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold ${
@@ -690,6 +727,90 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </section>
+        )}
+
+        {tab === 'events' && (
+          <section className="flex flex-col gap-5">
+            <div className="bg-surface shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-brand bg-sky-tint px-2.5 py-1 mb-1.5">
+                  <Activity className="w-3.5 h-3.5" />
+                  Redis Pub/Sub Cross-Service Event Bus ({eventData.redis_status})
+                </div>
+                <h2 className="text-[18px] font-extrabold text-ink">
+                  Automated Cross-Service Transactions
+                </h2>
+                <p className="text-[13px] text-ink-muted mt-0.5">
+                  Domain events published by Recruitment, Leave, Fit-To-Work, and Hazard automatically synchronize Identity, Camp Mess/Catering, and Permit Cards in real time.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadEvents}
+                disabled={loadingEvents}
+                className="inline-flex items-center gap-1.5 bg-brand text-surface px-4 py-2 text-[12px] font-bold hover:opacity-90 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingEvents ? 'animate-spin' : ''}`} />
+                Refresh Feed
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {(eventData.channels || []).map((ch) => (
+                <div key={ch.channel} className="bg-surface shadow-sm p-4 flex flex-col gap-2">
+                  <div className="text-[11px] font-mono font-bold text-brand break-all">{ch.channel}</div>
+                  <div className="text-[12px] text-ink">
+                    <span className="font-bold">Publisher:</span> {ch.publisher}
+                  </div>
+                  <div className="text-[12px] text-ink-muted">
+                    <span className="font-bold text-ink">Subscribers:</span>
+                    <ul className="list-disc pl-4 mt-1 space-y-0.5">
+                      {(ch.subscribers || []).map((s) => (
+                        <li key={s}>{s}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-surface shadow-sm overflow-x-auto">
+              <div className="px-4 py-3 border-b border-canvas flex items-center justify-between">
+                <span className="text-[13px] font-extrabold text-ink">Recent Cross-Service Events ({eventData.items.length})</span>
+                <span className="text-[11px] font-mono text-ink-muted">{eventData.redis_url}</span>
+              </div>
+              {eventData.items.length === 0 ? (
+                <div className="p-6 text-[13px] text-ink-muted">
+                  No events published yet. Try hiring a candidate in TalentFlow, approving leave in RosterFlow, or submitting an UNFIT Fit-To-Work check in SafeFit.
+                </div>
+              ) : (
+                <table className="w-full text-left border-collapse text-[12px]">
+                  <thead className="bg-canvas text-ink-muted uppercase text-[11px]">
+                    <tr>
+                      <th className="p-3">Time (UTC)</th>
+                      <th className="p-3">Event Type</th>
+                      <th className="p-3">Source Service</th>
+                      <th className="p-3">Payload Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-canvas">
+                    {eventData.items.map((ev) => (
+                      <tr key={ev.event_id}>
+                        <td className="p-3 font-mono whitespace-nowrap text-ink-muted">
+                          {(ev.timestamp || '').replace('T', ' ').slice(0, 19)}
+                        </td>
+                        <td className="p-3 font-mono font-bold text-brand whitespace-nowrap">{ev.event_type}</td>
+                        <td className="p-3 font-bold text-ink whitespace-nowrap">{ev.source}</td>
+                        <td className="p-3 font-mono text-[11px] text-ink-secondary break-all">
+                          {JSON.stringify(ev.payload)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           </section>
         )}

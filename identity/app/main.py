@@ -1,4 +1,6 @@
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+import threading
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
@@ -33,8 +35,22 @@ from app.db.models import (
     get_db,
 )
 
+from app.services.event_subscriber import start_identity_event_subscriber
+
 settings = get_settings()
-app = FastAPI(title=settings.app_name, version="1.0.0")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    stop_evt = threading.Event()
+    start_identity_event_subscriber(stop_evt)
+    try:
+        yield
+    finally:
+        stop_evt.set()
+
+
+app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

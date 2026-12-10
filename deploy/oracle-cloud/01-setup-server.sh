@@ -15,9 +15,12 @@ apt-get update -y
 apt-get install -y \
   nginx certbot python3-certbot-nginx \
   postgresql postgresql-contrib libpq-dev \
+  redis-server \
   python3 python3-venv python3-pip build-essential \
   tesseract-ocr tesseract-ocr-ind tesseract-ocr-eng \
   curl git unzip ufw
+
+systemctl enable --now redis-server
 
 echo "=== [2/5] Installing Node.js 20 LTS (for building React static bundles) ==="
 if ! command -v node >/dev/null 2>&1; then
