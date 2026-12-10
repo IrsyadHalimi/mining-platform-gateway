@@ -92,9 +92,16 @@ for db in "${DBS[@]}"; do
   fi
 done
 
-echo "=== [5/5] Verifying Tesseract OCR languages (eng + ind) ==="
+echo "=== [5/5] Verifying Tesseract OCR languages (eng + ind) & CI/CD sudoers ==="
 tesseract --list-langs | grep -E "^(eng|ind)$"
+
+# Least-privilege passwordless sudo ONLY for GitHub Actions CD service restarts
+cat > /etc/sudoers.d/mining-ci-deploy <<'SUDOEOF'
+ubuntu ALL=(ALL) NOPASSWD: /bin/systemctl restart mining-*, /bin/systemctl status mining-*, /bin/systemctl reload nginx, /usr/sbin/nginx -t
+SUDOEOF
+chmod 440 /etc/sudoers.d/mining-ci-deploy
+visudo -cf /etc/sudoers.d/mining-ci-deploy
 
 echo ""
 echo "Server provisioning complete!"
-echo "Next: upload your 8 project folders into /opt/mining-platform/ and run 02-deploy-apps.sh"
+echo "Next: upload/clone your 8 project folders into /opt/mining-platform/ and run 02-deploy-apps.sh"
