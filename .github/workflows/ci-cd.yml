@@ -1,4 +1,4 @@
-name: CI/CD — Mining Platform Gateway, Identity & Portal
+name: CI/CD — Mining Platform Gateway & Identity
 
 on:
   push:
@@ -69,28 +69,10 @@ jobs:
           python -m app.db.seed
           pytest -v
 
-  ci-portal:
-    name: Build Unified SSO Portal
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: portal/package-lock.json
-      - name: Install & build Portal production bundle
-        working-directory: portal
-        env:
-          VITE_BASE_PATH: "/"
-          VITE_GATEWAY_URL: ""
-        run: |
-          npm ci
-          npm run build
 
   deploy-oci:
-    name: Deploy Gateway, Identity & Portal to Oracle Cloud
-    needs: [ci-gateway, ci-identity, ci-portal]
+    name: Deploy Gateway & Identity to Oracle Cloud
+    needs: [ci-gateway, ci-identity]
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:

@@ -1,14 +1,14 @@
 # Mining Operations Platform — API Gateway, Unified Portal & Nginx Config
 
-Unified Microservices entry layer for all 8 operational applications:
-1. **OilFlow (`oil-grease-app`)** — Backend `:8001` | Frontend `:5173` | `/svc/oil/api/v1`
-2. **RosterFlow (`leave-app`)** — Backend `:8002` | Frontend `:5174` | `/svc/leave/api/v1`
-3. **HazardFlow (`hazard-report-app`)** — Backend `:8003` | Frontend `:5175` | `/svc/hazard/api/v1`
-4. **CampFlow (`camp-catering-app`)** — Backend `:8004` | Frontend `:5176` | `/svc/camp/api/v1`
-5. **TalentFlow (`recruitment-app`)** — Backend `:8005` | Frontend `:5177` | `/svc/recruitment/api/v1`
-6. **SafeFit (`fit-to-work-app`)** — Backend `:8006` | Frontend `:5178` | `/svc/ftw/api/v1`
-7. **MinePass (`permit-card-app`)** — Backend `:8007` | Frontend `:5179` | `/svc/permit/api/v1`
-8. **FuelFlow (`fuel-management-app`)** — Backend `:8009` | Frontend `:5180` | `/svc/fuel/api/v1`
+Unified Microservices Backend (8 services) + **1 Unified Frontend Monolith (`D:\newprojects\mining-platform-web` on `:5170`)**:
+1. **OilFlow (`oil-grease-app`)** — Backend `:8001` | Route `/oil` | `/svc/oil/api/v1`
+2. **RosterFlow (`leave-app`)** — Backend `:8002` | Route `/leave` | `/svc/leave/api/v1`
+3. **HazardFlow (`hazard-report-app`)** — Backend `:8003` | Route `/hazard` | `/svc/hazard/api/v1`
+4. **CampFlow (`camp-catering-app`)** — Backend `:8004` | Route `/camp` | `/svc/camp/api/v1`
+5. **TalentFlow (`recruitment-app`)** — Backend `:8005` | Route `/recruitment` | `/svc/recruitment/api/v1`
+6. **SafeFit (`fit-to-work-app`)** — Backend `:8006` | Route `/ftw` | `/svc/ftw/api/v1`
+7. **MinePass (`permit-card-app`)** — Backend `:8007` | Route `/permit` | `/svc/permit/api/v1`
+8. **FuelFlow (`fuel-management-app`)** — Backend `:8009` | Route `/fuel` | `/svc/fuel/api/v1`
 
 ---
 

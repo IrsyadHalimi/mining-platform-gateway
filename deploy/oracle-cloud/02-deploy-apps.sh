@@ -117,6 +117,7 @@ SVC_CAMP_URL=http://127.0.0.1:8004
 SVC_RECRUITMENT_URL=http://127.0.0.1:8005
 SVC_FTW_URL=http://127.0.0.1:8006
 SVC_PERMIT_URL=http://127.0.0.1:8007
+SVC_FUEL_URL=http://127.0.0.1:8009
 REDIS_URL=redis://127.0.0.1:6379/0
 PROXY_TIMEOUT_SECONDS=90.0
 EOF
@@ -124,7 +125,7 @@ chown ubuntu:ubuntu "${GW_ROOT}/gateway/.env"
 chmod 600 "${GW_ROOT}/gateway/.env"
 install_systemd_unit "mining-gateway" "${GW_ROOT}" "${GW_ROOT}/gateway/.venv/bin/uvicorn gateway.main:app --host 127.0.0.1 --port 8000"
 
-echo "=== [3/4] Setting up All 7 Domain Microservices (Ports 8001-8007) + Static React Builds ==="
+echo "=== [3/4] Setting up All 8 Domain Microservice Backends (Ports 8001-8009) + Unified Web Monolith ==="
 # Format: slug|dir|db|port|cors_mode
 APPS=(
   "oil|oil-grease-app|oil_grease_app|8001|json"
@@ -134,6 +135,7 @@ APPS=(
   "recruitment|recruitment-app|recruitment_app|8005|json"
   "ftw|fit-to-work-app|fit_to_work_app|8006|csv"
   "permit|permit-card-app|permit_card_app|8007|csv"
+  "fuel|fuel-management-app|fuel_management_app|8009|json"
 )
 
 for entry in "${APPS[@]}"; do
@@ -143,7 +145,7 @@ for entry in "${APPS[@]}"; do
     echo "  [SKIP] ${APP_DIR} not found"
     continue
   fi
-  echo "  ---> Deploying ${SLUG} (${DIR}) on :${PORT} ..."
+  echo "  ---> Deploying ${SLUG} (${DIR}) backend on :${PORT} ..."
 
   BE_DIR="${APP_DIR}/backend"
   JWT_SECRET=$(openssl rand -hex 32)
@@ -180,33 +182,23 @@ EOF
   "
 
   install_systemd_unit "mining-${SLUG}" "${BE_DIR}" "${BE_DIR}/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port ${PORT}"
-
-  # Build static React frontend into /var/www/mining-platform/${SLUG}/
-  FE_DIR="${APP_DIR}/frontend"
-  sudo -u ubuntu bash -c "
-    cd '${FE_DIR}'
-    npm ci --silent || npm install --silent
-    VITE_BASE_PATH='/${SLUG}/' VITE_API_BASE_URL='${PUBLIC_URL}/svc/${SLUG}/api/v1' npm run build
-  "
-  rm -rf "${WEB_ROOT:?}/${SLUG}"
-  mkdir -p "${WEB_ROOT}/${SLUG}"
-  cp -r "${FE_DIR}/dist/"* "${WEB_ROOT}/${SLUG}/"
 done
 
-echo "  ---> Building Unified Portal SPA into ${WEB_ROOT}/portal ..."
+echo "  ---> Building Unified Web Monolith (mining-platform-web) into ${WEB_ROOT}/web ..."
+WEB_SRC="${ROOT}/mining-platform-web"
 sudo -u ubuntu bash -c "
-  cd '${GW_ROOT}/portal'
+  cd '${WEB_SRC}'
   npm ci --silent || npm install --silent
   VITE_BASE_PATH='/' VITE_GATEWAY_URL='' npm run build
 "
-rm -rf "${WEB_ROOT}/portal"
-mkdir -p "${WEB_ROOT}/portal"
-cp -r "${GW_ROOT}/portal/dist/"* "${WEB_ROOT}/portal/"
+rm -rf "${WEB_ROOT}/web"
+mkdir -p "${WEB_ROOT}/web"
+cp -r "${WEB_SRC}/dist/"* "${WEB_ROOT}/web/"
 chown -R www-data:www-data "${WEB_ROOT}"
 
 echo "=== [4/4] Enabling systemd Services & Applying Production Nginx Config ==="
 systemctl daemon-reload
-for unit in mining-identity mining-gateway mining-oil mining-leave mining-hazard mining-camp mining-recruitment mining-ftw mining-permit; do
+for unit in mining-identity mining-gateway mining-oil mining-leave mining-hazard mining-camp mining-recruitment mining-ftw mining-permit mining-fuel; do
   if [ -f "/etc/systemd/system/${unit}.service" ]; then
     systemctl enable --now "${unit}"
     systemctl restart "${unit}"

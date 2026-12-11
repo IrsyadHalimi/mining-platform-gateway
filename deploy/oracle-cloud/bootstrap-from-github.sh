@@ -16,6 +16,7 @@ TOKEN="${GITHUB_TOKEN:-}"
 
 REPOS=(
   "mining-platform-gateway"
+  "mining-platform-web"
   "oil-grease-app"
   "leave-app"
   "hazard-report-app"
@@ -23,6 +24,7 @@ REPOS=(
   "recruitment-app"
   "fit-to-work-app"
   "permit-card-app"
+  "fuel-management-app"
 )
 
 sudo mkdir -p "$TARGET_DIR"

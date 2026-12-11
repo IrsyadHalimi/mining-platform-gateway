@@ -81,6 +81,7 @@ DBS=(
   "recruitment_app"
   "fit_to_work_app"
   "permit_card_app"
+  "fuel_management_app"
 )
 
 for db in "${DBS[@]}"; do

@@ -108,23 +108,16 @@ def cmd_start(args):
             )
         )
 
-    # 4. Start Unified SSO Portal (5170) & App Frontends (5173-5179)
-    if not args.backends_only:
-        if not args.no_portal:
-            portal_dir = GW_ROOT / "portal"
-            if (portal_dir / "node_modules").exists():
-                pids.append(_spawn("portal-5170", ["cmd.exe", "/c", "npm.cmd", "run", "dev"], portal_dir))
-        for svc in REGISTRY:
-            if svc["slug"] not in selected:
-                continue
-            fe_dir = ROOT / svc["dir"] / "frontend"
-            if (fe_dir / "node_modules").exists():
-                pids.append(
-                    _spawn(f"fe-{svc['slug']}-{svc['fe_port']}", ["cmd.exe", "/c", "npm.cmd", "run", "dev"], fe_dir)
-                )
+    # 4. Start Unified Monolith Frontend (mining-platform-web on :5170)
+    if not args.backends_only and not args.no_portal:
+        web_dir = ROOT / "mining-platform-web"
+        if (web_dir / "node_modules").exists():
+            pids.append(_spawn("web-monolith-5170", ["cmd.exe", "/c", "npm.cmd", "run", "dev"], web_dir))
+        else:
+            print(f"  [SKIP] Unified frontend node_modules missing: {web_dir}")
 
     PID_FILE.write_text(json.dumps(pids, indent=2), encoding="utf-8")
-    print("\nStarted! Identity (RS256): :8008 | BFF Gateway: :8000 | SSO Portal: http://localhost:5170")
+    print("\nStarted! Identity (RS256): :8008 | BFF Gateway: :8000 | Unified Web Monolith: http://localhost:5170")
 
 
 def cmd_stop(_args):
@@ -175,7 +168,7 @@ def main():
     p_start = sub.add_parser("start", help="Start Identity Provider, BFF Gateway, Portal & Microservices")
     p_start.add_argument("--services", default="", help="Comma-separated slugs, e.g. ftw,permit")
     p_start.add_argument("--backends-only", action="store_true", help="Start Identity + Gateway + backends only")
-    p_start.add_argument("--no-portal", action="store_true", help="Skip Portal UI")
+    p_start.add_argument("--no-portal", action="store_true", help="Skip Unified Web UI")
     p_start.set_defaults(func=cmd_start)
 
     p_stop = sub.add_parser("stop", help="Stop all managed processes")

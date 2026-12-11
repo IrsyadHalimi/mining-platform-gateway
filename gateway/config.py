@@ -61,8 +61,8 @@ class GatewaySettings(BaseSettings):
         pub = self.public_base_url.rstrip("/")
         gw_origin = pub if pub else f"http://localhost:{self.gateway_port}"
 
-        def _fe_url(slug: str, dev_port: int) -> str:
-            return f"{pub}/{slug}/" if pub else f"http://localhost:{dev_port}"
+        def _fe_url(slug: str, _dev_port: int) -> str:
+            return f"{pub}/{slug}" if pub else f"http://localhost:5170/{slug}"
 
         return [
             ServiceSpec(
