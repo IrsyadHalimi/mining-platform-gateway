@@ -8,14 +8,14 @@ def test_gateway_health_and_service_registry():
         res = client.get("/health")
         assert res.status_code == 200
         assert res.json()["status"] == "ok"
-        assert res.json()["registered_services"] == 7
+        assert res.json()["registered_services"] == 8
         assert "X-Request-ID" in res.headers
         assert "X-Gateway-Latency-Ms" in res.headers
 
         svcs = client.get("/gateway/services")
         assert svcs.status_code == 200
         slugs = [s["slug"] for s in svcs.json()["items"]]
-        assert slugs == ["oil", "leave", "hazard", "camp", "recruitment", "ftw", "permit"]
+        assert slugs == ["oil", "leave", "hazard", "camp", "recruitment", "ftw", "permit", "fuel"]
 
 
 def test_unknown_service_returns_404_and_offline_returns_503():
@@ -29,5 +29,5 @@ def test_unknown_service_returns_404_and_offline_returns_503():
         assert agg.status_code == 200
         data = agg.json()
         assert data["gateway"] == "UP"
-        assert data["total_services"] == 7
-        assert len(data["services"]) == 7
+        assert data["total_services"] == 8
+        assert len(data["services"]) == 8

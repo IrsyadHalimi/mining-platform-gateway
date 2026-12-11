@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Droplets,
   ExternalLink,
+  Fuel,
   HeartPulse,
   KeyRound,
   Layers,
@@ -35,6 +36,7 @@ const ICONS = {
   recruitment: Briefcase,
   ftw: HeartPulse,
   permit: BadgeCheck,
+  fuel: Fuel,
 };
 
 const DEMO_ACCOUNTS = [
@@ -276,8 +278,8 @@ export default function App() {
           </div>
 
           <div className="bg-sky-tint p-3 text-[12px] text-ink-secondary leading-relaxed">
-            <strong className="text-brand">One Login for All 7 Microservices:</strong> Sign in once here and open
-            OilFlow, RosterFlow, HazardFlow, CampFlow, TalentFlow, SafeFit, or MinePass automatically — with{' '}
+            <strong className="text-brand">One Login for All 8 Microservices:</strong> Sign in once here and open
+            OilFlow, RosterFlow, HazardFlow, CampFlow, TalentFlow, SafeFit, MinePass, or FuelFlow automatically — with{' '}
             <strong>zero tokens stored in localStorage</strong>.
           </div>
 
@@ -399,7 +401,7 @@ export default function App() {
               }`}
             >
               <Server className="w-4 h-4" />
-              Applications &amp; Health ({health?.up_count ?? 0}/{health?.total_services ?? 7})
+              Applications &amp; Health ({health?.up_count ?? 0}/{health?.total_services ?? 8})
             </button>
             <button
               type="button"

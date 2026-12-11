@@ -1,6 +1,6 @@
 # Mining Operations Platform — API Gateway, Unified Portal & Nginx Config
 
-Unified Microservices entry layer for all 7 operational applications:
+Unified Microservices entry layer for all 8 operational applications:
 1. **OilFlow (`oil-grease-app`)** — Backend `:8001` | Frontend `:5173` | `/svc/oil/api/v1`
 2. **RosterFlow (`leave-app`)** — Backend `:8002` | Frontend `:5174` | `/svc/leave/api/v1`
 3. **HazardFlow (`hazard-report-app`)** — Backend `:8003` | Frontend `:5175` | `/svc/hazard/api/v1`
@@ -8,6 +8,7 @@ Unified Microservices entry layer for all 7 operational applications:
 5. **TalentFlow (`recruitment-app`)** — Backend `:8005` | Frontend `:5177` | `/svc/recruitment/api/v1`
 6. **SafeFit (`fit-to-work-app`)** — Backend `:8006` | Frontend `:5178` | `/svc/ftw/api/v1`
 7. **MinePass (`permit-card-app`)** — Backend `:8007` | Frontend `:5179` | `/svc/permit/api/v1`
+8. **FuelFlow (`fuel-management-app`)** — Backend `:8009` | Frontend `:5180` | `/svc/fuel/api/v1`
 
 ---
 

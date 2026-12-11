@@ -64,6 +64,14 @@ PERMISSIONS = [
     ("card:issue", "permit", "Upload photos & print permit cards"),
     ("card:approve", "permit", "Approve, issue, suspend or revoke permit cards"),
     ("template:manage", "permit", "Customize CR80 card templates & units"),
+    # Fuel Management (FIMCS)
+    ("fuel:view", "fuel", "View FIMCS fuel transactions and photos"),
+    ("fuel:create", "fuel", "Create OFI/GRV/TFI/TFO fuel transactions"),
+    ("fuel:edit", "fuel", "Edit fuel transaction details"),
+    ("fuel:delete", "fuel", "Delete fuel transactions"),
+    ("fuel:validate", "fuel", "Validate fuel screening & AI meter overrides"),
+    ("fuel:report", "fuel", "View and export FIMCS multi-station fuel reports"),
+    ("fuel:ai_read", "fuel", "Run YOLOv8 + CRNN Flowmeter & HM AI reader"),
 ]
 
 ROLES = {
@@ -111,6 +119,7 @@ ROLES = {
             "hazard:create", "hazard:action", "hazard:view_all",
             "leave:create", "leave:approve",
             "mess:book", "catering:book", "vehicle:book", "card:create", "usage:create",
+            "fuel:view", "fuel:report", "fuel:validate", "fuel:ai_read",
         ],
     ),
     "PERMIT_OFFICER": (
@@ -131,7 +140,7 @@ ROLES = {
         [
             "ftw:submit", "hazard:create", "leave:create",
             "mess:book", "catering:book", "vehicle:book",
-            "card:create", "usage:create",
+            "card:create", "usage:create", "fuel:view", "fuel:create", "fuel:ai_read",
         ],
     ),
 }

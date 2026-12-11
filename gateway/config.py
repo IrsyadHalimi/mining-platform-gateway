@@ -35,9 +35,9 @@ class GatewaySettings(BaseSettings):
     cors_origins: str = (
         "http://localhost:5170,http://127.0.0.1:5170,"
         "http://localhost:5173,http://localhost:5174,http://localhost:5175,"
-        "http://localhost:5176,http://localhost:5177,http://localhost:5178,http://localhost:5179,"
+        "http://localhost:5176,http://localhost:5177,http://localhost:5178,http://localhost:5179,http://localhost:5180,"
         "http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:5175,"
-        "http://127.0.0.1:5176,http://127.0.0.1:5177,http://127.0.0.1:5178,http://127.0.0.1:5179"
+        "http://127.0.0.1:5176,http://127.0.0.1:5177,http://127.0.0.1:5178,http://127.0.0.1:5179,http://127.0.0.1:5180"
     )
     svc_oil_url: str = "http://127.0.0.1:8001"
     svc_leave_url: str = "http://127.0.0.1:8002"
@@ -46,6 +46,7 @@ class GatewaySettings(BaseSettings):
     svc_recruitment_url: str = "http://127.0.0.1:8005"
     svc_ftw_url: str = "http://127.0.0.1:8006"
     svc_permit_url: str = "http://127.0.0.1:8007"
+    svc_fuel_url: str = "http://127.0.0.1:8009"
     redis_url: str = "redis://127.0.0.1:6379/0"
     event_history_key: str = "mining:events:history"
     proxy_timeout_seconds: float = 60.0
@@ -168,6 +169,21 @@ class GatewaySettings(BaseSettings):
                 gateway_api_base=f"{gw_origin}/svc/permit/api/v1",
                 database="permit_card_app",
                 demo_email="permit.officer@mining.co.id",
+            ),
+            ServiceSpec(
+                slug="fuel",
+                brand="FuelFlow",
+                name="FIMCS Fuel Management & AI Meter OCR",
+                category="Fuel & Supply Ops",
+                description="FIMCS KPI Summary, OFI/GRV/TFI/TFO fuel transactions, YOLOv8+CRNN Flowmeter & HM OCR, and multi-station reports.",
+                project_dir="fuel-management-app",
+                backend_port=8009,
+                frontend_port=5180,
+                backend_url=self.svc_fuel_url.rstrip("/"),
+                frontend_url=_fe_url("fuel", 5180),
+                gateway_api_base=f"{gw_origin}/svc/fuel/api/v1",
+                database="fuel_management_app",
+                demo_email="admin@mining.co.id",
             ),
         ]
 
