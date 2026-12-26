@@ -1,3 +1,3 @@
 @echo off
-cd /d D:\newprojects\mining-platform-gateway
+cd /d "%~dp0"
 .\gateway\.venv\Scripts\python.exe platform_ctl.py stop

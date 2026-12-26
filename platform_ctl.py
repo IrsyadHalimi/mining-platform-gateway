@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(r"D:\newprojects")
+ROOT = Path(__file__).resolve().parent.parent
 GW_ROOT = ROOT / "mining-platform-gateway"
 LOG_DIR = GW_ROOT / "logs"
 PID_FILE = LOG_DIR / "pids.json"
@@ -18,6 +18,7 @@ REGISTRY = [
     {"slug": "ftw", "dir": "fit-to-work-app", "be_port": 8006, "fe_port": 5178},
     {"slug": "permit", "dir": "permit-card-app", "be_port": 8007, "fe_port": 5179},
     {"slug": "fuel", "dir": "fuel-management-app", "be_port": 8009, "fe_port": 5180},
+    {"slug": "cmms", "dir": "plant-maintenance-app", "be_port": 8010, "fe_port": 5181},
 ]
 
 
@@ -71,22 +72,22 @@ def cmd_start(args):
 
     # 1. Start Centralized OIDC Identity Provider (Port 8008)
     idp_dir = GW_ROOT / "identity"
-    idp_uvicorn = idp_dir / ".venv" / "Scripts" / "uvicorn.exe"
-    if idp_uvicorn.exists():
+    idp_python = idp_dir / ".venv" / "Scripts" / "python.exe"
+    if idp_python.exists():
         pids.append(
             _spawn(
                 "identity-8008",
-                [str(idp_uvicorn), "app.main:app", "--host", "127.0.0.1", "--port", "8008"],
+                [str(idp_python), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8008"],
                 idp_dir,
             )
         )
 
     # 2. Start BFF API Gateway (Port 8000)
-    gw_uvicorn = GW_ROOT / "gateway" / ".venv" / "Scripts" / "uvicorn.exe"
+    gw_python = GW_ROOT / "gateway" / ".venv" / "Scripts" / "python.exe"
     pids.append(
         _spawn(
             "gateway-8000",
-            [str(gw_uvicorn), "gateway.main:app", "--host", "127.0.0.1", "--port", "8000"],
+            [str(gw_python), "-m", "uvicorn", "gateway.main:app", "--host", "127.0.0.1", "--port", "8000"],
             GW_ROOT,
         )
     )
@@ -96,14 +97,14 @@ def cmd_start(args):
         if svc["slug"] not in selected:
             continue
         be_dir = ROOT / svc["dir"] / "backend"
-        uvicorn = be_dir / ".venv" / "Scripts" / "uvicorn.exe"
-        if not uvicorn.exists():
-            print(f"  [SKIP] {svc['slug']} backend venv missing: {uvicorn}")
+        python = be_dir / ".venv" / "Scripts" / "python.exe"
+        if not python.exists():
+            print(f"  [SKIP] {svc['slug']} backend venv missing: {python}")
             continue
         pids.append(
             _spawn(
                 f"be-{svc['slug']}-{svc['be_port']}",
-                [str(uvicorn), "app.main:app", "--host", "127.0.0.1", "--port", str(svc["be_port"])],
+                [str(python), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(svc["be_port"])],
                 be_dir,
             )
         )

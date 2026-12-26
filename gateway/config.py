@@ -47,6 +47,7 @@ class GatewaySettings(BaseSettings):
     svc_ftw_url: str = "http://127.0.0.1:8006"
     svc_permit_url: str = "http://127.0.0.1:8007"
     svc_fuel_url: str = "http://127.0.0.1:8009"
+    svc_cmms_url: str = "http://127.0.0.1:8010"
     redis_url: str = "redis://127.0.0.1:6379/0"
     event_history_key: str = "mining:events:history"
     proxy_timeout_seconds: float = 60.0
@@ -183,6 +184,21 @@ class GatewaySettings(BaseSettings):
                 frontend_url=_fe_url("fuel", 5180),
                 gateway_api_base=f"{gw_origin}/svc/fuel/api/v1",
                 database="fuel_management_app",
+                demo_email="admin@mining.co.id",
+            ),
+            ServiceSpec(
+                slug="cmms",
+                brand="PlantFlow",
+                name="Plant Maintenance (CMMS) & Daily P2H",
+                category="Plant & Maintenance",
+                description="Daily P2H pre-start equipment inspections, breakdown Work Orders, Preventive Maintenance (250-2000 HM) schedules, and backlogs.",
+                project_dir="plant-maintenance-app",
+                backend_port=8010,
+                frontend_port=5181,
+                backend_url=self.svc_cmms_url.rstrip("/"),
+                frontend_url=_fe_url("cmms", 5181),
+                gateway_api_base=f"{gw_origin}/svc/cmms/api/v1",
+                database="plant_maintenance_app",
                 demo_email="admin@mining.co.id",
             ),
         ]
