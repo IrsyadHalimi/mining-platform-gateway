@@ -211,6 +211,13 @@ def seed_identity(db: Session) -> None:
         ("SUP-001", "Bambang Sutrisno", "superior.ops@mining.co.id", "0811-3000-002", "Mining Operations Supervisor", "SITE-KLM", "OPS", None, "SUPERIOR"),
         ("EMP-001", "Ahmad Fauzi", "employee1@mining.co.id", "0812-4000-001", "Senior Dump Truck Operator", "SITE-KLM", "OPS", "superior.ops@mining.co.id", "EMPLOYEE"),
         ("EMP-002", "Siti Rahmawati", "operator@mining.co.id", "0812-4000-002", "Crane & Heavy Equipment Operator", "SITE-KLM", "PLANT", "superior.ops@mining.co.id", "EMPLOYEE"),
+        # e-learning demo accounts (roles and course access are managed in the e-learning database)
+        ("ELN-001", "E-Learning Admin", "elearning.admin@mining.co.id", "0813-5000-001", "E-Learning Administrator", "SITE-KLM", "HRGA", None, "HRGA_MANAGER"),
+        ("ELN-002", "Training Admin Mekanik", "mekanik.admin@mining.co.id", "0813-5000-002", "Training Admin Mekanik", "SITE-KLM", "PLANT", None, "EMPLOYEE"),
+        ("ELN-003", "Training Admin HSE", "hse.admin@mining.co.id", "0813-5000-003", "Training Admin HSE", "SITE-KLM", "HSE", None, "EMPLOYEE"),
+        ("ELN-004", "Mechanic Learner", "mechanic@mining.co.id", "0813-5000-004", "Mechanic", "SITE-KLM", "PLANT", None, "EMPLOYEE"),
+        ("ELN-005", "Operator Learner", "employee@mining.co.id", "0813-5000-005", "Operator", "SITE-KLM", "OPS", None, "EMPLOYEE"),
+        ("ELN-006", "Mechanic Assessor", "assessor@mining.co.id", "0813-5000-006", "Mechanic Assessor", "SITE-KLM", "PLANT", None, "EMPLOYEE"),
     ]
     user_map = {}
     for ecode, name, email, phone, pos, scode, dcode, sup_email, rcode in users_spec:

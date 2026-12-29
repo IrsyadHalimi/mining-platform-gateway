@@ -6,6 +6,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstr
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from app.core.config import get_settings
+from mining_events import InboxMixin
 
 settings = get_settings()
 engine = create_engine(settings.database_url, pool_pre_ping=True, future=True)
@@ -30,6 +31,12 @@ def utcnow() -> datetime:
 
 class Base(DeclarativeBase):
     pass
+
+
+class EventInbox(InboxMixin, Base):
+    """Idempotency record for events consumed by identity-service."""
+
+    __tablename__ = "event_inbox"
 
 
 class Site(Base):

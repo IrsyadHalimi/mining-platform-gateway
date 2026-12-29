@@ -19,6 +19,7 @@ REGISTRY = [
     {"slug": "permit", "dir": "permit-card-app", "be_port": 8007, "fe_port": 5179},
     {"slug": "fuel", "dir": "fuel-management-app", "be_port": 8009, "fe_port": 5180},
     {"slug": "cmms", "dir": "plant-maintenance-app", "be_port": 8010, "fe_port": 5181},
+    {"slug": "elearning", "dir": "elearning-app", "be_port": 8011, "fe_port": 5182},
 ]
 
 

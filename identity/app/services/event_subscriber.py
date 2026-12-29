@@ -1,90 +1,85 @@
+"""Identity consumes `recruitment.candidate.hired` and provisions the SSO account for the new hire.
+
+Runs as a consumer group on the Redis Stream: each hire is applied once, failures are retried and
+poison events go to the DLQ. See mining-platform-events for the delivery guarantees.
+"""
+
 import logging
+import os
 import threading
 import uuid
 from typing import Any, Dict
 
+from mining_events import StreamConsumer
 from sqlalchemy import or_
 
-from app.core.event_bus import publish_event, start_event_subscriber
 from app.core.security import hash_password
-from app.db.models import Department, Role, SessionLocal, Site, User, UserRole
+from app.db.models import Department, EventInbox, Role, SessionLocal, Site, User, UserRole
 
 log = logging.getLogger("identity.event_subscriber")
 
+GROUP = "identity-service"
+HIRED_EVENT = "recruitment.candidate.hired"
+REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
 
-def _handle_candidate_hired(payload: Dict[str, Any]) -> None:
+
+def _handle_candidate_hired(env: Dict[str, Any], db) -> None:
+    payload: Dict[str, Any] = env.get("data") or {}
     email = (payload.get("email") or "").strip().lower()
     full_name = (payload.get("full_name") or "").strip()
     if not email and not full_name:
         return
 
-    db = SessionLocal()
-    try:
-        emp_code = (payload.get("employee_code") or "").strip().upper()
-        if not emp_code:
-            emp_code = f"NEW-{uuid.uuid4().hex[:5].upper()}"
-        if not email:
-            email = f"{emp_code.lower()}@mining.co.id"
+    emp_code = (payload.get("employee_code") or "").strip().upper()
+    if not emp_code:
+        emp_code = f"NEW-{uuid.uuid4().hex[:5].upper()}"
+    if not email:
+        email = f"{emp_code.lower()}@mining.co.id"
 
-        existing = db.query(User).filter(or_(User.email == email, User.employee_code == emp_code)).first()
-        if existing:
-            log.info("Identity user already exists for %s (%s)", email, existing.employee_code)
-            return
+    existing = db.query(User).filter(or_(User.email == email, User.employee_code == emp_code)).first()
+    if existing:
+        log.info("Identity user already exists for %s (%s)", email, existing.employee_code)
+        return
 
-        site = db.query(Site).filter(Site.code == payload.get("site_code")).first() if payload.get("site_code") else None
-        if not site:
-            site = db.query(Site).first()
-        dept = db.query(Department).filter(Department.code == payload.get("department_code")).first() if payload.get("department_code") else None
-        if not dept:
-            dept = db.query(Department).first()
+    site = db.query(Site).filter(Site.code == payload.get("site_code")).first() if payload.get("site_code") else None
+    if not site:
+        site = db.query(Site).first()
+    dept = db.query(Department).filter(Department.code == payload.get("department_code")).first() if payload.get("department_code") else None
+    if not dept:
+        dept = db.query(Department).first()
 
-        u = User(
-            employee_code=emp_code,
-            full_name=full_name or email,
-            email=email,
-            phone=payload.get("phone"),
-            position_title=payload.get("position_title") or "Site Employee",
-            password_hash=hash_password("password123"),
-            site_id=site.id if site else None,
-            department_id=dept.id if dept else None,
-            is_active=True,
-        )
-        db.add(u)
-        db.flush()
+    u = User(
+        employee_code=emp_code,
+        full_name=full_name or email,
+        email=email,
+        phone=payload.get("phone"),
+        position_title=payload.get("position_title") or "Site Employee",
+        password_hash=hash_password("password123"),  # TODO: force a reset on first login
+        site_id=site.id if site else None,
+        department_id=dept.id if dept else None,
+        is_active=True,
+    )
+    db.add(u)
+    db.flush()
 
-        emp_role = db.query(Role).filter(Role.code == "EMPLOYEE").first()
-        if emp_role:
-            db.add(UserRole(user_id=u.id, role_id=emp_role.id))
-        db.commit()
-        log.info("Auto-provisioned SSO Identity account for new hire %s (%s)", u.full_name, u.email)
-
-        publish_event(
-            "identity.user.provisioned",
-            source="identity-service",
-            payload={
-                "employee_code": u.employee_code,
-                "full_name": u.full_name,
-                "email": u.email,
-                "role": "EMPLOYEE",
-                "trigger_ref": payload.get("application_number") or payload.get("offer_number"),
-            },
-        )
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-
-def handle_identity_event(event_type: str, envelope: Dict[str, Any]) -> None:
-    if event_type == "recruitment.candidate.hired":
-        _handle_candidate_hired(envelope.get("payload") or {})
+    emp_role = db.query(Role).filter(Role.code == "EMPLOYEE").first()
+    if emp_role:
+        db.add(UserRole(user_id=u.id, role_id=emp_role.id))
+    # No commit here: the consumer commits the account and its inbox row together.
+    log.info("Provisioning SSO identity for new hire %s (%s)", u.full_name, u.email)
 
 
 def start_identity_event_subscriber(stop_event: threading.Event) -> threading.Thread:
-    return start_event_subscriber(
-        event_types=["recruitment.candidate.hired"],
-        handler=handle_identity_event,
+    consumer = StreamConsumer(
+        group=GROUP,
+        consumer_name=f"identity-{os.getpid()}",
+        session_factory=SessionLocal,
+        inbox_model=EventInbox,
+        handlers={HIRED_EVENT: _handle_candidate_hired},
+        redis_url=REDIS_URL,
         stop_event=stop_event,
-        service_name="identity-service",
     )
+    t = threading.Thread(target=consumer.run_forever, name="stream-identity", daemon=True)
+    t.start()
+    log.info("Identity consumer group %s started", GROUP)
+    return t

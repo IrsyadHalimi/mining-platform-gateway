@@ -8,7 +8,8 @@ import httpx
 import redis.asyncio as aioredis
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel
 
 from gateway.config import ServiceSpec, get_settings
@@ -353,9 +354,10 @@ async def aggregated_health(request: Request):
 
 EVENT_CATALOG = [
     {
-        "channel": "mining:events:recruitment.candidate.hired",
-        "publisher": "TalentFlow (recruitment-app)",
+        "channel": "mining:stream:events (type recruitment.candidate.hired)",
+        "publisher": "TalentFlow (recruitment-app) via transactional outbox",
         "subscribers": ["Identity Provider (auto SSO user)", "CampFlow (auto NEW_HIRE Mess Booking)", "MinePass (auto Induction Mine Permit)"],
+        "delivery": "at-least-once, consumer inbox dedup, DLQ after 5 attempts",
     },
     {
         "channel": "mining:events:leave.request.approved",
@@ -495,11 +497,16 @@ async def reverse_proxy(slug: str, path: str, request: Request):
     body = await request.body()
 
     try:
-        upstream = await client.request(
-            method=request.method,
-            url=target_url,
-            headers=forward_headers,
-            content=body if body else None,
+        # stream=True: the upstream body is passed on in chunks instead of being held in memory,
+        # so large files (videos) and HTTP Range requests work
+        upstream = await client.send(
+            client.build_request(
+                method=request.method,
+                url=target_url,
+                headers=forward_headers,
+                content=body if body else None,
+            ),
+            stream=True,
         )
     except httpx.ConnectError:
         return JSONResponse(
@@ -519,14 +526,16 @@ async def reverse_proxy(slug: str, path: str, request: Request):
     resp_headers = {
         k: v for k, v in upstream.headers.items() if k.lower() not in HOP_BY_HOP_RESPONSE
     }
+    if "content-length" in upstream.headers and "content-encoding" not in upstream.headers:
+        resp_headers["content-length"] = upstream.headers["content-length"]  # exact size: lets the browser show progress
     resp_headers["X-Gateway-Upstream"] = slug_l
     resp_headers["X-Auth-Mode"] = auth_mode
 
-    out = Response(
-        content=upstream.content,
+    out = StreamingResponse(
+        upstream.aiter_bytes(),  # decoded body, so headers always match the bytes sent
         status_code=upstream.status_code,
         headers=resp_headers,
-        media_type=upstream.headers.get("content-type"),
+        background=BackgroundTask(upstream.aclose),
     )
     if refreshed_tokens:
         _set_bff_cookies(

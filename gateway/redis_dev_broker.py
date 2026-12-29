@@ -69,6 +69,19 @@ async def _read_resp_command(reader: asyncio.StreamReader) -> Optional[List[byte
     return line.split()
 
 
+def _entries_enc(entries) -> bytes:
+    """Encode [(id, [f, v, ...]), ...] as a RESP array of [id, [fields]] pairs."""
+    return _encode_array([
+        _encode_array([_encode_bulk(eid), _encode_array([_encode_bulk(f) for f in fields])])
+        for eid, fields in entries
+    ])
+
+
+def _id_key(entry_id: bytes) -> Tuple[int, int]:
+    ms, _, seq = entry_id.partition(b"-")
+    return int(ms), int(seq or 0)
+
+
 class RedisDevBroker:
     def __init__(self) -> None:
         self.channels: Dict[bytes, Set[asyncio.StreamWriter]] = defaultdict(set)
@@ -77,7 +90,31 @@ class RedisDevBroker:
         self.kv: Dict[bytes, Tuple[bytes, Optional[float]]] = {}
         self.clients: Set[asyncio.StreamWriter] = set()
         self.published_total: int = 0
+        # Redis Streams (dev subset): streams, consumer groups and pending entries.
+        self.streams: Dict[bytes, List[Tuple[bytes, List[bytes]]]] = {}
+        self.groups: Dict[Tuple[bytes, bytes], Dict] = {}  # (key, group) -> {"cursor": id, "pending": {id: [consumer, ms]}}
+        self._stream_ms: int = 0
+        self._stream_seq: int = 0
         self.started_at: float = time.time()
+
+    def _next_stream_id(self) -> bytes:
+        ms = int(time.time() * 1000)
+        if ms <= self._stream_ms:
+            self._stream_seq += 1
+        else:
+            self._stream_ms, self._stream_seq = ms, 0
+        return f"{self._stream_ms}-{self._stream_seq}".encode()
+
+    def _take_new(self, key: bytes, gk: Tuple[bytes, bytes], consumer: bytes, count: int):
+        g = self.groups[gk]
+        cursor = _id_key(g["cursor"])
+        out = [e for e in self.streams.get(key, []) if _id_key(e[0]) > cursor][:count]
+        if out:
+            g["cursor"] = out[-1][0]
+            now = int(time.time() * 1000)
+            for eid, _ in out:
+                g["pending"][eid] = [consumer, now]
+        return out
 
     def _safe_write(self, writer: asyncio.StreamWriter, payload: bytes) -> bool:
         try:
@@ -296,6 +333,104 @@ class RedisDevBroker:
                     else:
                         self.kv.pop(cmd[1], None)
                         writer.write(_encode_bulk(None))
+                    await writer.drain()
+
+                elif op == b"XADD" and len(cmd) >= 4:
+                    i, maxlen = 2, None
+                    while cmd[i].upper() == b"MAXLEN":
+                        i += 1
+                        if cmd[i] in (b"~", b"="):
+                            i += 1
+                        maxlen = int(cmd[i])
+                        i += 1
+                    key = cmd[1]
+                    entry_id = self._next_stream_id()  # the requested id is always "*" in this client
+                    fields = list(cmd[i + 1 :])
+                    entries = self.streams.setdefault(key, [])
+                    entries.append((entry_id, fields))
+                    if maxlen is not None and len(entries) > maxlen:
+                        del entries[: len(entries) - maxlen]
+                    writer.write(_encode_bulk(entry_id))
+                    await writer.drain()
+
+                elif op == b"XLEN" and len(cmd) >= 2:
+                    writer.write(_encode_int(len(self.streams.get(cmd[1], []))))
+                    await writer.drain()
+
+                elif op == b"XGROUP" and len(cmd) >= 5 and cmd[1].upper() == b"CREATE":
+                    key, group, start = cmd[2], cmd[3], cmd[4]
+                    mkstream = len(cmd) >= 6 and cmd[5].upper() == b"MKSTREAM"
+                    if key not in self.streams and not mkstream:
+                        writer.write(b"-ERR The XGROUP subcommand requires the key to exist\r\n")
+                    elif (key, group) in self.groups:
+                        writer.write(b"-BUSYGROUP Consumer Group name already exists\r\n")
+                    else:
+                        entries = self.streams.setdefault(key, [])
+                        if start == b"$" and entries:
+                            cursor = entries[-1][0]
+                        else:
+                            cursor = b"0-0" if start in (b"0", b"$") else start
+                        self.groups[(key, group)] = {"cursor": cursor, "pending": {}}
+                        writer.write(_encode_simple("OK"))
+                    await writer.drain()
+
+                elif op == b"XREADGROUP" and len(cmd) >= 7 and cmd[1].upper() == b"GROUP":
+                    group, consumer = cmd[2], cmd[3]
+                    i, count, block = 4, None, None
+                    while cmd[i].upper() != b"STREAMS":
+                        opt = cmd[i].upper()
+                        if opt == b"COUNT":
+                            count = int(cmd[i + 1])
+                            i += 2
+                        elif opt == b"BLOCK":
+                            block = int(cmd[i + 1])
+                            i += 2
+                        else:
+                            i += 1
+                    key, start_id = cmd[i + 1], cmd[i + 2]
+                    gk = (key, group)
+                    if gk not in self.groups:
+                        writer.write(b"-NOGROUP No such key or consumer group\r\n")
+                        await writer.drain()
+                        continue
+                    deadline = time.monotonic() + (block or 0) / 1000.0
+                    while True:
+                        if start_id == b">":
+                            got = self._take_new(key, gk, consumer, count or 10**9)
+                        else:  # "0": redeliver this consumer's own pending entries
+                            mine = {eid for eid, (owner, _) in self.groups[gk]["pending"].items() if owner == consumer}
+                            got = [e for e in self.streams.get(key, []) if e[0] in mine][: count or 10**9]
+                        if got or block is None or time.monotonic() >= deadline:
+                            break
+                        await asyncio.sleep(0.05)
+                    if got:
+                        writer.write(_encode_array([_encode_array([_encode_bulk(key), _entries_enc(got)])]))
+                    else:
+                        writer.write(b"*-1\r\n")
+                    await writer.drain()
+
+                elif op == b"XACK" and len(cmd) >= 4:
+                    g = self.groups.get((cmd[1], cmd[2]))
+                    acked = sum(1 for eid in cmd[3:] if g and g["pending"].pop(eid, None) is not None)
+                    writer.write(_encode_int(acked))
+                    await writer.drain()
+
+                elif op == b"XAUTOCLAIM" and len(cmd) >= 6:
+                    key, group, consumer, min_idle = cmd[1], cmd[2], cmd[3], int(cmd[4])
+                    count = int(cmd[7]) if len(cmd) >= 8 and cmd[6].upper() == b"COUNT" else 100
+                    g = self.groups.get((key, group))
+                    claimed = []
+                    if g:
+                        now = int(time.time() * 1000)
+                        by_id = {eid: fields for eid, fields in self.streams.get(key, [])}
+                        for eid in sorted(g["pending"].keys(), key=_id_key):
+                            if len(claimed) >= count:
+                                break
+                            _owner, ts = g["pending"][eid]
+                            if now - ts >= min_idle and eid in by_id:
+                                g["pending"][eid] = [consumer, now]
+                                claimed.append((eid, by_id[eid]))
+                    writer.write(_encode_array([_encode_bulk(b"0-0"), _entries_enc(claimed), _encode_array([])]))
                     await writer.drain()
 
                 elif op == b"DEL" and len(cmd) >= 2:

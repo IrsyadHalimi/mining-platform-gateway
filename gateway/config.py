@@ -48,6 +48,7 @@ class GatewaySettings(BaseSettings):
     svc_permit_url: str = "http://127.0.0.1:8007"
     svc_fuel_url: str = "http://127.0.0.1:8009"
     svc_cmms_url: str = "http://127.0.0.1:8010"
+    svc_elearning_url: str = "http://127.0.0.1:8011"
     redis_url: str = "redis://127.0.0.1:6379/0"
     event_history_key: str = "mining:events:history"
     proxy_timeout_seconds: float = 60.0
@@ -200,6 +201,21 @@ class GatewaySettings(BaseSettings):
                 gateway_api_base=f"{gw_origin}/svc/cmms/api/v1",
                 database="plant_maintenance_app",
                 demo_email="admin@mining.co.id",
+            ),
+            ServiceSpec(
+                slug="elearning",
+                brand="eLearnFlow",
+                name="Department Learning & Assessment (e-Learning)",
+                category="HRGA & Training",
+                description="Department courses with text, image, video and PDF materials, pre-test, post-test, configurable assessments and grading.",
+                project_dir="elearning-app",
+                backend_port=8011,
+                frontend_port=5182,
+                backend_url=self.svc_elearning_url.rstrip("/"),
+                frontend_url=_fe_url("elearning", 5182),
+                gateway_api_base=f"{gw_origin}/svc/elearning/api/v1",
+                database="elearning_app",
+                demo_email="mechanic@mining.co.id",
             ),
         ]
 
